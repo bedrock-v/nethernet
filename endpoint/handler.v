@@ -221,14 +221,16 @@ pub fn (mut h EndpointHandler) handle(req http.Request) http.Response {
 	// Whether a client ever reaches the endpoint is otherwise invisible: it
 	// probes HTTPS before HTTP and falls back to RakNet on its own, so a join
 	// that never arrives looks exactly like one that was never attempted.
-	h.log.debug('${req.method} ${req.url}')
-	if req.method == .get && req.url == '/v1/join' {
+	// Bedrock sends client details in the probe query. V includes them in req.url.
+	path := req.url.all_before('?')
+	h.log.debug('${req.method} ${path}')
+	if req.method == .get && path == '/v1/join' {
 		return h.handle_ping()
 	}
-	if req.method == .post && req.url.starts_with('/v1/join/') {
-		return h.handle_offer(req)
+	if req.method == .post && path.starts_with('/v1/join/') {
+		return h.handle_offer(req, path.all_after('/v1/join/').trim_right('/'))
 	}
-	h.log.debug('nothing is served at ${req.method} ${req.url}')
+	h.log.debug('nothing is served at ${req.method} ${path}')
 	return text_response(.not_found, 'not found')
 }
 
@@ -259,8 +261,7 @@ fn (mut h EndpointHandler) handle_ping() http.Response {
 // handle_offer answers a POST /v1/join/{networkID} request: it reads the SDP
 // offer from the body, hands it to the registered listener and waits for the
 // answer to write back.
-fn (mut h EndpointHandler) handle_offer(req http.Request) http.Response {
-	network_id := req.url.all_after('/v1/join/').trim_right('/')
+fn (mut h EndpointHandler) handle_offer(req http.Request, network_id string) http.Response {
 	if network_id == '' {
 		return text_response(.bad_request, 'Expected /v1/join/{networkID}')
 	}

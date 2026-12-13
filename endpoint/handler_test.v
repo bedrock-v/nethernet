@@ -28,6 +28,35 @@ fn (mut n AnsweringNotifier) notify_signal(sig nethernet.Signal) bool {
 	return true
 }
 
+fn test_join_probe_with_client_info() {
+	mut h := EndpointHandler{}
+	h.pong_data('MCPE;Vedrock;2259;1.26.70;0;20;42;world;Survival;1;19132;19132;'.bytes())
+	plain := h.handle(http.Request{ url: '/v1/join' })
+	target := '/v1/join?version=1.26.70&protocol=2259&platform=7&id=123'
+	probe := h.handle(http.parse_request_str('GET ${target} HTTP/1.1\r\nHost: localhost\r\n\r\n')!)
+	assert probe.status() == .ok
+	assert probe.body == plain.body
+	assert probe.body.contains('"protocol":2259')
+	assert probe.body.contains('"name":"Vedrock"')
+	assert h.handle(http.Request{ url: '/v1/join/other?protocol=2259' }).status() == .not_found
+}
+
+fn test_offer_keeps_query_out_of_network_id() {
+	mut h := &EndpointHandler{}
+	mut notifier := &AnsweringNotifier{
+		handler: h
+		answer:  'v=0\r\n'
+	}
+	h.notify(notifier)
+	response := h.handle(http.Request{
+		method: .post
+		url:    '/v1/join/123?version=1.26.70'
+		data:   'v=0\r\n'
+	})
+	assert response.status() == .ok
+	assert response.body == notifier.answer
+}
+
 fn test_ping_answers_with_the_status() {
 	mut h := listen(address: '127.0.0.1:0')!
 	defer {
