@@ -100,10 +100,12 @@ fn test_a_client_discovers_a_server_and_exchanges_messages() {
 	}
 
 	conn.write('ping'.bytes())!
-	assert server_conn.read_packet()! == 'ping'.bytes()
+	ping := server_conn.read_packet()!
+	assert ping == 'ping'.bytes()
 
 	server_conn.write('pong'.bytes())!
-	assert conn.read_packet()! == 'pong'.bytes()
+	pong := conn.read_packet()!
+	assert pong == 'pong'.bytes()
 }
 
 fn test_a_message_larger_than_one_segment_is_reassembled() {
@@ -166,7 +168,8 @@ fn test_a_message_larger_than_one_segment_is_reassembled() {
 	// zero from the start.
 	payload := []u8{len: nethernet.max_message_size + 1024, init: u8(index % 251)}
 	conn.write(payload)!
-	assert server_conn.read_packet()! == payload
+	received := server_conn.read_packet()!
+	assert received == payload
 }
 
 fn accept_one(mut listener nethernet.Listener, accepted chan &nethernet.Conn) {

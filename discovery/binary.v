@@ -132,7 +132,7 @@ fn (mut r Reader) take(count int) ![]u8 {
 	if count < 0 || count > r.remaining() {
 		return error('discovery: ${count} bytes requested, ${r.remaining()} remaining')
 	}
-	value := r.data[r.offset..r.offset + count]
+	value := r.data[r.offset..r.offset + count].clone()
 	r.offset += count
 	return value
 }

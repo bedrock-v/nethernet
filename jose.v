@@ -163,7 +163,7 @@ fn (mut r Asn1Reader) read(tag u8) ![]u8 {
 	if length < 0 || length > r.data.len - r.offset {
 		return error('nethernet: DER element of ${length} bytes exceeds the remaining input')
 	}
-	body := r.data[r.offset..r.offset + length]
+	body := r.data[r.offset..r.offset + length].clone()
 	r.offset += length
 	return body
 }
