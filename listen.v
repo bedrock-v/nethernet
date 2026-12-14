@@ -410,6 +410,7 @@ fn (mut n Negotiation) negotiate() !&Conn {
 	}
 	pc.wait_connected(remaining)!
 	n.adopt_channels(mut conn, deadline)!
+	conn.start_watch()
 	return conn
 }
 

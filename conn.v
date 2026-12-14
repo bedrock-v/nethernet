@@ -91,6 +91,10 @@ mut:
 	closed     bool
 	close_mu   &sync.Mutex = sync.new_mutex()
 	close_note string
+	// watching is set while the watcher runs; it is started once
+	// when the connection is established.
+	watching bool
+	watched  bool
 
 	// public_key is the identity the peer proved, when it presented one.
 	public_key    ?ecdsa.PublicKey
@@ -348,6 +352,49 @@ pub fn (mut c Conn) is_closed() bool {
 
 fn (c &Conn) close_reason() string {
 	return if c.close_note == '' { '' } else { ': ${c.close_note}' }
+}
+
+// watch_interval is how often the watcher looks at the peer connection.
+const watch_interval = 200 * time.millisecond
+
+// start_watch starts the watcher for an established connection.
+// Later calls do nothing.
+fn (mut c Conn) start_watch() {
+	c.close_mu.lock()
+	if c.watched || c.closed {
+		c.close_mu.unlock()
+		return
+	}
+	c.watched = true
+	c.watching = true
+	c.close_mu.unlock()
+	spawn c.watch()
+}
+
+// watch closes the connection once the peer connection has failed or closed.
+// So that a read waiting on a channel wakes instead of running to its timeout.
+// It ends when the connection closes from either end. A disconnected peer
+// connection may recover and it is left alone.
+fn (mut c Conn) watch() {
+	defer {
+		c.close_mu.lock()
+		c.watching = false
+		c.close_mu.unlock()
+	}
+	for {
+		c.close_mu.lock()
+		closed := c.closed
+		c.close_mu.unlock()
+		if closed {
+			return
+		}
+		state := c.pc.connection_state()
+		if state in [.failed, .closed] {
+			c.close_with('the peer connection ${state}')
+			return
+		}
+		time.sleep(watch_interval)
+	}
 }
 
 // close shuts the connection down. It is safe to call more than once.
