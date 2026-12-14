@@ -4,6 +4,9 @@ import crypto.ecdsa
 import encoding.base64
 import encoding.hex
 import time
+import bedrock_v.webrtc
+import bedrock_v.webrtc.dtls
+import bedrock_v.webrtc.sctp
 
 const sample_sdp = 'v=0\r\n' + 'o=- 1 2 IN IP4 127.0.0.1\r\n' + 's=-\r\n' + 't=0 0\r\n' +
 	'a=group:BUNDLE 0\r\n' + 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n' +

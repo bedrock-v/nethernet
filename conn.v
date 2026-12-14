@@ -92,7 +92,7 @@ mut:
 	close_mu   &sync.Mutex = sync.new_mutex()
 	close_note string
 	// watching is set while the watcher runs; it is started once
-	// when the connection is established.
+	// when the connection is established. Only the tests read it.
 	watching bool
 	watched  bool
 
@@ -371,10 +371,9 @@ fn (mut c Conn) start_watch() {
 	spawn c.watch()
 }
 
-// watch closes the connection once the peer connection has failed or closed.
+// watch closes the connection once its transports have ended.
 // So that a read waiting on a channel wakes instead of running to its timeout.
-// It ends when the connection closes from either end. A disconnected peer
-// connection may recover and it is left alone.
+// It ends when the connection closes from either end.
 fn (mut c Conn) watch() {
 	defer {
 		c.close_mu.lock()
@@ -388,13 +387,33 @@ fn (mut c Conn) watch() {
 		if closed {
 			return
 		}
-		state := c.pc.connection_state()
-		if state in [.failed, .closed] {
-			c.close_with('the peer connection ${state}')
+		if reason := transport_ended(c.pc.statistics()) {
+			c.close_with(reason)
 			return
 		}
 		time.sleep(watch_interval)
 	}
+}
+
+// transport_ended is why an established connection can no longer carry
+// messages or none while it still can. A disconnected peer connection may
+// recover but an SCTP association that has closed or aborted, or a DTLS
+// transport that has closed or failed, does not.
+fn transport_ended(stats webrtc.Statistics) ?string {
+	if stats.connection_state in [.failed, .closed] {
+		return 'the peer connection ${stats.connection_state}'
+	}
+	if state := stats.sctp_state {
+		if state in [.closed, .aborted] {
+			return 'the SCTP association ${state}'
+		}
+	}
+	if state := stats.dtls_state {
+		if state in [.failed, .closed] {
+			return 'the DTLS transport ${state}'
+		}
+	}
+	return none
 }
 
 // close shuts the connection down. It is safe to call more than once.
