@@ -280,7 +280,13 @@ pub fn (mut c Conn) send(data []u8, reliability MessageReliability) !int {
 		mut segment := [u8(total - 1 - index)]
 		segment << data[start..end]
 		channel.send(segment, false) or {
-			return error('nethernet: write segment ${index + 1} of ${total}: ${err.msg()}')
+			msg := 'nethernet: write segment ${index + 1} of ${total}: ${err.msg()}'
+			// Earlier segments are already queued. The peer would get half a message
+			// and lose its place in the stream. The connection can't go on.
+			if index > 0 {
+				c.close_with(msg)
+			}
+			return error(msg)
 		}
 		written += end - start
 	}
