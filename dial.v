@@ -113,6 +113,7 @@ pub fn dial(network_id string, mut signaling Signaling, config DialConfig) !&Con
 		conn.close_with(err.msg())
 		return err
 	}
+	conn.start_watch()
 	return conn
 }
 

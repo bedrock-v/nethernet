@@ -4,6 +4,9 @@ import crypto.ecdsa
 import encoding.base64
 import encoding.hex
 import time
+import bedrock_v.webrtc
+import bedrock_v.webrtc.dtls
+import bedrock_v.webrtc.sctp
 
 const sample_sdp = 'v=0\r\n' + 'o=- 1 2 IN IP4 127.0.0.1\r\n' + 's=-\r\n' + 't=0 0\r\n' +
 	'a=group:BUNDLE 0\r\n' + 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n' +
@@ -377,4 +380,74 @@ fn test_accept_fails_when_the_listener_closes_during_the_wait() {
 	time.sleep(100 * time.millisecond)
 	l.close()
 	assert waiting.wait(), 'accept returned a connection from a closed listener'
+}
+
+fn watched_conn() !&Conn {
+	mut pc := webrtc.PeerConnection.new()!
+	mut c := &Conn{
+		pc: pc
+	}
+	c.reliable = pc.create_data_channel(MessageReliability.reliable.label(), MessageReliability.reliable.options())!
+	c.start_watch()
+	return c
+}
+
+fn watcher_running(mut c Conn) bool {
+	c.close_mu.lock()
+	defer {
+		c.close_mu.unlock()
+	}
+	return c.watching
+}
+
+fn wait_watcher_gone(mut c Conn) bool {
+	for _ in 0 .. 50 {
+		if !watcher_running(mut c) {
+			return true
+		}
+		time.sleep(20 * time.millisecond)
+	}
+	return false
+}
+
+fn receive_until_error(mut c Conn) string {
+	c.receive(.reliable, 10 * time.second) or { return err.msg() }
+	return 'received'
+}
+
+fn test_a_dead_peer_connection_closes_the_conn_and_wakes_a_pending_receive() {
+	mut c := watched_conn()!
+	start := time.now()
+	reader := spawn receive_until_error(mut c)
+	time.sleep(50 * time.millisecond)
+	c.pc.close()
+	msg := reader.wait()
+	assert msg.contains('closed')
+	assert wait_watcher_gone(mut c)
+	assert time.since(start) < 2 * time.second
+	assert c.close_note == 'the peer connection closed'
+}
+
+fn test_closing_locally_stops_the_watcher() {
+	mut c := watched_conn()!
+	assert watcher_running(mut c)
+	c.close()
+	assert wait_watcher_gone(mut c)
+	assert c.close_note == ''
+}
+
+fn test_close_and_start_watch_are_safe_to_repeat_concurrently() {
+	mut c := watched_conn()!
+	c.start_watch()
+	mut closers := []thread{}
+	for _ in 0 .. 8 {
+		closers << spawn fn (mut c Conn) {
+			c.close()
+		}(mut c)
+	}
+	closers.wait()
+	c.close()
+	c.start_watch()
+	assert wait_watcher_gone(mut c)
+	assert c.is_closed()
 }
